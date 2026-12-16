@@ -3,14 +3,14 @@
 <!-- clone-stats:start -->
 <p align="center">
   <a href="https://github.com/XinzeLee/AI4PE-explorer/graphs/traffic">
-    <img src="https://img.shields.io/badge/Total_Clones-240-7c3aed?style=flat-square" alt="Total tracked repository clones: 240" />
+    <img src="https://img.shields.io/badge/Total_Clones-268-7c3aed?style=flat-square" alt="Total tracked repository clones: 268" />
   </a>
   <a href="https://github.com/XinzeLee/AI4PE-explorer/graphs/traffic">
-    <img src="https://img.shields.io/badge/Unique_Clones-47-b45309?style=flat-square" alt="Unique repository cloners in the past 14 days: 47" />
+    <img src="https://img.shields.io/badge/Unique_Clones-37-b45309?style=flat-square" alt="Unique repository cloners in the past 14 days: 37" />
   </a>
 </p>
 
-<p align="center"><sub>GitHub traffic (monitoring started on November 24, 2026) · cumulative tracked clones · Till 2026-12-08 UTC</sub></p>
+<p align="center"><sub>GitHub traffic (monitoring started on November 24, 2026) · cumulative tracked clones · Till 2026-12-16 UTC</sub></p>
 <!-- clone-stats:end -->
 
 Explore the basics of artificial intelligence for power electronics through an interactive 3D converter and hands-on neural-network examples. The site connects physical hardware to three areas where AI can support engineering: **design, control, and maintenance**.
