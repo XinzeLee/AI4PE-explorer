@@ -229,8 +229,8 @@ export default function App() {
         <button aria-label="Converter control" className={`nav-ai nav-control ${controlOpen ? 'nav-active' : ''}`} onClick={openControl}><BrainCircuit size={15} /><span className="nav-full-label">Converter control</span><span className="nav-compact-label">Control</span></button>
         <button aria-label="Condition monitoring" className={`nav-ai nav-maintenance ${maintenanceOpen ? 'nav-active' : ''}`} onClick={openMaintenance}><BrainCircuit size={15} /><span className="nav-full-label">Condition monitoring</span><span className="nav-compact-label">Maintenance</span></button>
         <button className="nav-about" onClick={() => setAbout(true)}>How it works</button>
-        <ModelRepositoryLink />
       </nav>
+      <ModelRepositoryLink />
     </header>
 
     <div className="workspace">
