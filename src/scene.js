@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { floorShadow, studio, updateContacts } from './surfaces.js';
+import { componentPicker } from './picking.js';
 import { applyStoryVisual, BASE_STORY_VISUAL, buildAssembly, disposeAssembly, sanitizeStoryVisual } from './geometry.js';
 import { createRogowskiSensor, disposeRogowskiSensor } from './rogowskiSensor.js';
 
@@ -29,11 +30,11 @@ const ATTACHMENT_ROLES = {
 };
 
 export class ConverterScene {
-  constructor(host, onSelect, onReady, onError) {
+  constructor(host, onSelect, onReady, onError, packages) {
     this.host=host; this.onSelect=onSelect; this.hidden=new Set(); this.extracted=new Set();
     this.explosion=0; this.selected='T1'; this.isolated=null; this.running=true; this.suspended=false;
     this.aiHighlights=new Map(); this.highlightedIds=[]; this.highlightColor='#397ca4';
-    this.storyPreview=null; this.storyVisual={...BASE_STORY_VISUAL}; this.storyLinks=[];
+    this.storyKey=''; this.storyPreview=null; this.storyVisual={...BASE_STORY_VISUAL}; this.storyLinks=[];
     this.designGroups=[]; this.designActive=false; this.anchorRay=new THREE.Raycaster(); this.anchorProjectionDirty=true;
     this.assessmentActive=false; this.assessmentOutline=null;
     this.motionQuery=window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -42,23 +43,28 @@ export class ConverterScene {
     this.renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio,2)); this.renderer.shadowMap.enabled=true;
     this.renderer.shadowMap.type=THREE.PCFSoftShadowMap; this.renderer.toneMapping=THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure=.95; host.appendChild(this.renderer.domElement);
+    this.renderer.shadowMap.autoUpdate=false; this.renderer.shadowMap.needsUpdate=true;
+    this.renderer.toneMappingExposure=.86; host.appendChild(this.renderer.domElement);
     this.renderer.domElement.setAttribute('aria-label','Interactive 3D power converter. Drag to orbit, scroll to zoom. Components can also be selected from the Assembly panel.');
     this.renderer.domElement.setAttribute('role','img');
-    this.pmrem=new THREE.PMREMGenerator(this.renderer); const room=new RoomEnvironment();
-    this.environment=this.pmrem.fromScene(room,.04); this.scene.environment=this.environment.texture; room.dispose();
-    this.scene.add(new THREE.HemisphereLight('#ffffff','#9ea69d',1.3));
-    const light=new THREE.DirectionalLight('#fff9ed',3.3); light.position.set(-4,11,7); light.castShadow=true;
+    this.pmrem=new THREE.PMREMGenerator(this.renderer); const hdr=studio();
+    this.environment=this.pmrem.fromEquirectangular(hdr); this.scene.environment=this.environment.texture; this.scene.environmentIntensity=.83; hdr.dispose();
+    this.scene.add(new THREE.HemisphereLight('#ffffff','#9ea69d',.25));
+    const light=new THREE.DirectionalLight('#fff9ed',2.1); light.position.set(-5,10,4); light.castShadow=true;
     light.shadow.mapSize.set(2048,2048); light.shadow.camera.left=-13; light.shadow.camera.right=13;
     light.shadow.camera.top=13; light.shadow.camera.bottom=-13; light.shadow.camera.far=40;
-    light.shadow.normalBias=.035; light.shadow.bias=-.0002; light.shadow.radius=4; this.scene.add(light);
-    const fill=new THREE.DirectionalLight('#e4efff',1.5); fill.position.set(8,5,-6); this.scene.add(fill);
-    const assembly=buildAssembly(); this.root=assembly.root; this.parts=assembly.parts; this.scene.add(this.root);
+    light.shadow.normalBias=.014; light.shadow.bias=-.00009; this.keyLight=light; this.scene.add(light);
+    const fill=new THREE.DirectionalLight('#e4efff',.55); fill.position.set(8,5,-6); this.scene.add(fill);
+    const assembly=buildAssembly(packages); this.root=assembly.root; this.parts=assembly.parts; this.scene.add(this.root);
     // Kept outside root so story-only sensing hardware is not exported as one
     // of the canonical assembly's named and separable components.
     this.currentSensor=createRogowskiSensor(); this.currentSensor.visible=false; this.scene.add(this.currentSensor);
-    this.floor=new THREE.Mesh(new THREE.PlaneGeometry(150,150),new THREE.ShadowMaterial({opacity:.1}));
-    this.floor.rotation.x=-Math.PI/2; this.floor.position.y=-1.7; this.floor.receiveShadow=true; this.scene.add(this.floor);
+    this.floor=floorShadow(); this.scene.add(this.floor);
+    this.refreshContacts();
+    // Queue all hardware shaders together before building the CPU pick trees.
+    // The GPU driver can link programs concurrently instead of stalling on each draw.
+    this.renderer.compile(this.root,this.camera,this.scene);
+    this.pickPart=componentPicker(this.parts);
     this.selection=new THREE.Box3Helper(new THREE.Box3(),new THREE.Color('#138676'));
     this.selection.material.transparent=true; this.selection.material.opacity=.48; this.scene.add(this.selection);
     // Preview annotations belong to the scene, never to the canonical assembly.
@@ -67,15 +73,25 @@ export class ConverterScene {
     this.controls.enableDamping=!this.motionQuery.matches; this.controls.dampingFactor=.075;
     this.controls.minDistance=7; this.controls.maxDistance=42; this.controls.maxPolarAngle=Math.PI*.49;
     this.controls.autoRotateSpeed=.7; this.controls.enablePan=true; this.controls.update();
+    this.controls.addEventListener('change',this.invalidate);
     this.ray=new THREE.Raycaster(); this.pointer=new THREE.Vector2(); this.down=null;
     this.onDown=event=>{if(this.suspended)return;this.down=[event.clientX,event.clientY];this.cameraTween=null;this.restoredView=null;};
     this.onUp=event=>{if(this.suspended||!this.down||Math.hypot(event.clientX-this.down[0],event.clientY-this.down[1])>6)return;const hit=this.pick(event);if(hit)this.onSelect(hit);};
-    this.onMove=event=>{if(this.suspended)return;this.renderer.domElement.style.cursor=this.pick(event)?'pointer':'grab';};
+    this.onMove=event=>{if(this.suspended||event.buttons)return;this.renderer.domElement.style.cursor=this.pick(event)?'pointer':'grab';};
     this.renderer.domElement.addEventListener('pointerdown',this.onDown); this.renderer.domElement.addEventListener('pointerup',this.onUp);
     this.renderer.domElement.addEventListener('pointermove',this.onMove);
     this.onContextLost=event=>{event.preventDefault();onError('The 3D context was interrupted. Reload the page to restore the viewer.');};
     this.renderer.domElement.addEventListener('webglcontextlost',this.onContextLost);
-    this.resizeObserver=new ResizeObserver(()=>this.resize()); this.resizeObserver.observe(host); this.resize(); this.animate(); onReady();
+    this.resizeObserver=new ResizeObserver(()=>this.resize()); this.resizeObserver.observe(host); this.resize(); this.invalidate(); onReady();
+  }
+
+  invalidate=()=>{
+    if(this.running&&!this.suspended&&this.frame==null)this.frame=requestAnimationFrame(this.animate);
+  };
+
+  refreshContacts(){
+    this.contactKey=[...this.hidden].join(',')+'|'+[...this.extracted].join(',')+'|'+this.isolated;
+    updateContacts(this);
   }
 
   pick(event) {
@@ -83,6 +99,9 @@ export class ConverterScene {
     if(!rect.width||!rect.height)return;
     this.pointer.set((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1);
     this.ray.setFromCamera(this.pointer,this.camera);
+    // Preview scaling can deform a component inside its root. Use exact live
+    // triangles until that transition is back at its canonical dimensions.
+    if(!this.storyPreview&&!this.previewTween)return this.pickPart(this.ray.ray);
     const visible=[...this.parts.values()].filter(part=>part.group.visible).map(part=>part.group);
     let object=this.ray.intersectObjects(visible,true)[0]?.object;
     while(object&&!object.userData.componentId)object=object.parent;
@@ -90,15 +109,17 @@ export class ConverterScene {
   }
 
   resize() {
+    this.invalidate();
     if(this.suspended)return;
     this.anchorProjectionDirty=true;
     const {width,height}=this.host.getBoundingClientRect();
     if(width<1||height<1)return;
     this.camera.aspect=Math.max(width,1)/Math.max(height,1); this.camera.updateProjectionMatrix();
-    this.renderer.setSize(Math.max(width,1),Math.max(height,1));
+    if(this.renderWidth!==width||this.renderHeight!==height){this.renderer.setSize(width,height);this.renderWidth=width;this.renderHeight=height;}
     const mobile=width<700;
     const needsFit=!this.didInitialFit||this.wasMobile!==mobile||Math.abs((this.previousAspect||this.camera.aspect)-this.camera.aspect)>.15;
-    if(this.restoredView&&now()<this.restoredView.until) {
+    if(this.restoredView&&now()<this.restoredView.until&&
+       (this.restoredView.snapshot.mobile==null||this.restoredView.snapshot.mobile===mobile)) {
       this.applyCapturedView(this.restoredView.snapshot);
     } else if(needsFit) this.preset(this.view||'iso',false);
     this.didInitialFit=true; this.wasMobile=mobile; this.previousAspect=this.camera.aspect;
@@ -113,7 +134,7 @@ export class ConverterScene {
     if(suspended) {
       this.suspendedAt=now();
       this.suspendedView=this.captureView();
-      cancelAnimationFrame(this.frame);
+      cancelAnimationFrame(this.frame); this.frame=null;
     } else {
       const elapsed=now()-(this.suspendedAt??now());
       for(const part of this.parts.values())if(part.positionTween)part.positionTween.start+=elapsed;
@@ -122,7 +143,7 @@ export class ConverterScene {
       this.restoreView(this.suspendedView);
       this.resize();
       this.anchorProjectionDirty=true;
-      this.animate();
+      this.invalidate();
     }
   }
 
@@ -168,6 +189,10 @@ export class ConverterScene {
     this.controls.autoRotate=!!this.rotate&&!this.storyPreview&&!this.designActive&&!this.motionQuery.matches;
     this.updateAIHighlights();
     this.updateAssessmentOutline();
+    const key=[...this.hidden].join(',')+'|'+[...this.extracted].join(',')+'|'+this.isolated;
+    if(key!==this.contactKey){this.refreshContacts();this.renderer.shadowMap.needsUpdate=true;}
+    if(groupsChanged)this.renderer.shadowMap.needsUpdate=true;
+    this.invalidate();
   }
 
   updateAssessmentOutline() {
@@ -222,6 +247,7 @@ export class ConverterScene {
   }
 
   transitionCamera(position,target,animate=true) {
+    this.invalidate();
     if(!animate||this.motionQuery.matches) {
       this.clearControlMotion();
       this.cameraTween=null; this.camera.position.copy(position); this.controls.target.copy(target);
@@ -240,10 +266,11 @@ export class ConverterScene {
   }
 
   captureView() {
-    return {position:this.camera.position.toArray(),target:this.controls.target.toArray(),view:this.view||'iso'};
+    return {position:this.camera.position.toArray(),target:this.controls.target.toArray(),view:this.view||'iso',mobile:this.wasMobile};
   }
 
   applyCapturedView(snapshot) {
+    this.invalidate();
     this.clearControlMotion();
     this.view=snapshot.view||'iso'; this.cameraTween=null;
     this.camera.position.fromArray(snapshot.position); this.controls.target.fromArray(snapshot.target);
@@ -252,7 +279,7 @@ export class ConverterScene {
 
   restoreView(snapshot) {
     if(!snapshot||!validVector(snapshot.position)||!validVector(snapshot.target))return;
-    this.restoredView={snapshot:{position:[...snapshot.position],target:[...snapshot.target],view:snapshot.view||'iso'},until:now()+1100};
+    this.restoredView={snapshot:{mobile:snapshot.mobile,position:[...snapshot.position],target:[...snapshot.target],view:snapshot.view||'iso'},until:now()+1100};
     // ResizeObserver can fire after the story panel unmounts. Preserve this exact
     // snapshot through that layout change instead of replacing it with a preset.
     this.applyCapturedView(this.restoredView.snapshot);
@@ -414,7 +441,7 @@ export class ConverterScene {
 
   animate=()=> {
     if(!this.running||this.suspended)return;
-    this.frame=requestAnimationFrame(this.animate); const time=now(); const reduced=this.motionQuery.matches;
+    this.frame=null; const time=now(); const reduced=this.motionQuery.matches;
     let geometryChanged=false;
     const cameraMoving=!!this.cameraTween;
     this.controls.enableDamping=!reduced;
@@ -437,7 +464,17 @@ export class ConverterScene {
       this.controls.target.lerpVectors(tween.fromTarget,tween.target,ease(progress)); if(progress===1)this.cameraTween=null;
     }
     const controlsChanged=this.controls.update();
-    this.root.updateMatrixWorld(true); this.camera.updateMatrixWorld();
+    if(geometryChanged)this.renderer.shadowMap.needsUpdate=true;
+    if(this.renderer.shadowMap.needsUpdate){this.root.updateMatrixWorld(true);this.pickPart.refit();}
+    this.camera.updateMatrixWorld();
+    const sink=this.parts.get('HS1').group;
+    this.floor.visible=sink.visible;
+    this.floor.position.copy(sink.position);
+    this.floor.position.y+=.19-1.04*this.storyVisual.sinkFinDepth;
+    const board=this.parts.get('PCB1');
+    const separation=board.group.position.distanceTo(board.home);
+    this.boardSurface??=this.root.getObjectByName('Clean solder mask and silkscreen').material;
+    this.boardSurface.aoMapIntensity=1-Math.min(1,separation*24);
     const terminal=this.parts.get('J2');
     if(this.currentSensor.visible&&terminal) {
       terminal.group.getWorldPosition(this.currentSensor.position);
@@ -455,7 +492,7 @@ export class ConverterScene {
       helper.material.opacity=.72+pulse*.25;
       if(helper.visible) {helper.box.setFromObject(part.group);helper.box.expandByScalar(.055+pulse*.025);}
     }
-    this.updateStoryLinks(time);
+    if(this.storyLinks.length)this.updateStoryLinks(time);
     this.selection.visible=!!active?.group.visible&&!this.isolated&&!this.aiHighlights.has(this.selected);
     if(this.selection.visible) {this.selection.box.setFromObject(active.group);this.selection.box.expandByScalar(.04);}
     if(this.label&&active) {
@@ -466,14 +503,15 @@ export class ConverterScene {
       this.label.style.display=active.group.visible&&point.z<1?'block':'none';
     }
     this.renderer.render(this.scene,this.camera);
+    if(this.cameraTween||this.previewTween||[...this.parts.values()].some(part=>part.positionTween)||pulse>0||this.controls.autoRotate||controlsChanged)this.invalidate();
   };
 
   dispose() {
-    this.running=false; cancelAnimationFrame(this.frame); this.resizeObserver.disconnect(); this.controls.dispose();
+    this.running=false; cancelAnimationFrame(this.frame); this.resizeObserver.disconnect(); this.controls.removeEventListener('change',this.invalidate); this.controls.dispose();
     this.renderer.domElement.removeEventListener('pointerdown',this.onDown); this.renderer.domElement.removeEventListener('pointerup',this.onUp);
     this.renderer.domElement.removeEventListener('pointermove',this.onMove); this.renderer.domElement.removeEventListener('webglcontextlost',this.onContextLost);
     for(const helper of this.aiHighlights.values()) {helper.geometry.dispose();helper.material.dispose();}
-    this.aiHighlights.clear(); this.clearStoryLinks(); disposeAssembly(this.root); this.scene.remove(this.currentSensor); disposeRogowskiSensor(this.currentSensor); this.floor.geometry.dispose(); this.floor.material.dispose();
+    this.aiHighlights.clear(); this.clearStoryLinks(); disposeAssembly(this.root); this.scene.remove(this.currentSensor); disposeRogowskiSensor(this.currentSensor); this.floor.geometry.dispose(); this.floor.material.map.dispose();this.floor.material.dispose();this.keyLight.shadow.dispose();
     this.disposeAssessmentOutline();
     this.selection.geometry.dispose(); this.selection.material.dispose(); this.environment.dispose(); this.pmrem.dispose(); this.renderer.dispose(); this.renderer.domElement.remove();
   }

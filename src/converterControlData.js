@@ -1,5 +1,5 @@
 // Unit-free authored teaching shapes, not trained-controller or circuit results.
-export const CONTROL_NOTICE = 'Illustrative AI for PE control/modulation';
+export const CONTROL_NOTICE = 'Illustrative load-step response';
 export const CONTROL_INSIGHTS = ['dab-modulation'];
 export const CONTROL_GROUPS = [
   { id: 'voltage', label: 'Output voltage', partIds: ['J2'], anchorId: 'J2', attachmentRole: 'output-voltage', color: '#3479B7' },
@@ -9,7 +9,7 @@ export const CONTROL_GROUPS = [
   { id: 'power', label: 'Power bridges', partIds: Array.from({ length: 8 }, (_, i) => `Q${i + 1}`), anchorId: 'Q6', color: '#6B8D84' },
 ];
 export const CONTROL_TARGETS = [...new Set(CONTROL_GROUPS.flatMap(group => group.partIds))];
-export const CONTROL_DETAILS = 'Output voltage, current and a reference inform the illustrative NN controller. A Rogowski coil senses the AC component of output current; a separate sensor or estimate is needed for its DC component. The bridge-voltage waveforms illustrate triple phase shift modulation: D0 is the outer interbridge shift; D1 and D2 describe the inner shifts using a normalized pulse-width convention. A smaller dip and faster recovery in this example do not establish general superiority. No trained NN, circuit simulation or real-time controller executes.';
+export const CONTROL_DETAILS = 'The controller compares output voltage with the reference and uses current feedback to adjust bridge timing. The Rogowski coil measures AC ripple. DC current needs a separate measurement or estimate. D0 sets the shift between bridges. D1 and D2 describe the shifts within each bridge using normalized pulse widths. The load-step curves illustrate a possible response. They are not measurements or results from a running simulation.';
 
 // Illustrative TPS bridge voltages over a normalized switching period. D1 and
 // D2 are pulse widths normalized to a half-period; D0 shifts the secondary

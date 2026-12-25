@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dual-active-bridge converter | Rendering comparison</title>
+<style>
+  * { box-sizing: border-box }
+  :root { font: 16px/1.45 system-ui, sans-serif; color: #152e33; background: #f5f7f6; --green: #006e60 }
+  main { width: min(1220px, 96%); margin: 2rem auto }
+  header, nav { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .6rem }
+  h1 { margin: 0; font-size: clamp(1.4rem, 3.2vw, 2.2rem); letter-spacing: -.04em }
+  p { margin: .5rem 0 1rem; color: #3e595d }
+  a { color: var(--green); text-underline-offset: .24em }
+  button { background: white; color: var(--green); font: inherit; border: 1px solid #c8d7d4; padding: .45rem .95rem; border-radius: .4rem; cursor: pointer }
+  button[aria-pressed="true"] { background: var(--green); color: white }
+  #scene { position: relative; overflow: hidden; aspect-ratio: 1500 / 900; background: white; border-radius: .5rem; box-shadow: 0 0 0 1px #c8d7d4; --split: 50% }
+  #scene img { position: absolute; width: 100%; top: 0; left: 0; pointer-events: none }
+  #scene.detail { aspect-ratio: 840 / 550 }
+  #scene.detail img { width: 178.571429%; left: -45.238095%; top: -36.363636% }
+  .tag { position:absolute; top: 2%; padding: .25rem .65rem; font-size: clamp(.68rem, 1.25vw, 1rem); color: white; border-radius: .35rem; background: #405063 }
+  #beforeLabel { left: 1.5% }
+  #afterLabel { right: 1.5%; background: var(--green) }
+  #scene:not(.detail) .tag { display:none }
+  #old { position: absolute; inset: 0; clip-path: inset(0 calc(100% - var(--split)) 0 0) }
+  #divider { position: absolute; left: var(--split); top: 0; bottom: 0; width: 2px; transform: translateX(-50%); background: #006e60; box-shadow: 0 0 0 1px white }
+  #divider::before { content: '↔'; position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); color: #fff; background: var(--green); border: 2px solid #fff; border-radius: 50%; font-size: 1.4rem; text-align: center; width: 2rem; height: 2rem; line-height: 1.8rem }
+  input { position: absolute; inset: 0; margin: 0; width: 100%; height: 100%; opacity: 0; cursor: ew-resize; touch-action: pan-y }
+  #scene:focus-within { outline: 3px solid #006e60; outline-offset: 3px }
+  nav { margin: .9rem 0; font-size: .95rem }
+  .actions { display: flex; gap: .35rem }
+  .stats { display: grid; grid-template-columns: repeat(3,1fr); border-block: 1px solid #c8d7d4; margin: 1.3rem 0; gap: 1rem; padding: 1rem 0 }
+  strong, small { display: block }
+  strong { font-size: 1.15rem }
+  small { font-size: .94rem; color: #456266 }
+  @media(max-width:740px) { main { margin: 1rem auto } .stats { grid-template-columns: 1fr } button { font-size: .87rem; padding: .4rem .73rem } }
+</style>
+<main>
+  <header>
+    <h1>Dual-active-bridge converter</h1>
+    <div class="actions"><button id="detail" aria-pressed="true">Hardware</button><button id="full" aria-pressed="false">Full viewer</button></div>
+  </header>
+  <p>Drag the divider to compare the original on the left with the update on the right. Try the windings, capacitor labels and heatsink.</p>
+  <div id="scene" class="detail">
+    <img src="after.png" alt="Updated converter with copper windings, deep green solder mask and printed capacitor sleeves">
+    <div id="old"><img src="before.png" alt="Original converter in the same view"></div>
+    <span id="beforeLabel" class="tag">Before</span><span id="afterLabel" class="tag">After</span>
+    <div id="divider"></div>
+    <input type="range" min="0" max="100" value="50" aria-label="Percentage of original view visible">
+  </div>
+  <nav>
+    <div class="actions"><button data-at="100">Before</button><button data-at="50" aria-pressed="true">Compare</button><button data-at="0">After</button></div>
+    <a href="cycles-assembly.png">Blender render</a>
+    <a href="hidden.png">C5 and C6 hidden</a>
+    <a href="exploded.png">Exploded view</a>
+  </nav>
+  <div class="stats">
+    <div><strong>169× faster component lookup</strong><small>240 pointer positions · 279.45 → 1.65 ms</small></div>
+    <div><strong>2.23× faster synchronized frame</strong><small>Camera change and readback · 17.65 → 7.90 ms</small></div>
+    <div><strong>16% higher rotation rate</strong><small>Auto-rotation · 59.7 → 69.3 frames/s</small></div>
+  </div>
+  <p>Medians from local Chrome runs on Intel Graphics. Rotation rates varied across sessions. The 100× target was met only for identifying the component under the pointer.</p>
+  <a href="performance.md">Full report and test conditions</a>
+</main>
+<script>
+  const scene = document.querySelector('#scene'), slider = document.querySelector('input');
+  const presets = document.querySelectorAll('[data-at]');
+  function split(value) {
+    slider.value = value;
+    scene.style.setProperty('--split', value + '%');
+    document.querySelector('#divider').hidden = value == 0 || value == 100;
+    document.querySelector('#beforeLabel').hidden = value < 24;
+    document.querySelector('#afterLabel').hidden = value > 76;
+    for (const button of presets) button.setAttribute('aria-pressed', button.dataset.at === slider.value);
+  }
+  slider.oninput = () => split(slider.value);
+  for (const button of presets) button.onclick = () => split(button.dataset.at);
+  for (const view of document.querySelectorAll('header button')) view.onclick = () => {
+    scene.classList.toggle('detail', view.id === 'detail');
+    for (const b of document.querySelectorAll('header button')) b.setAttribute('aria-pressed', b === view);
+  };
+</script>
+</html>

@@ -163,9 +163,9 @@ export const ConverterDesignOverview = forwardRef(function ConverterDesignOvervi
     };
   }, [active]);
 
-  return <section ref={root} className="converter-design-overview" aria-label="AI for converter design" data-design-overview="true" data-active={String(active)}>
+  return <section ref={root} className="converter-design-overview" aria-label="Converter design" data-design-overview="true" data-active={String(active)}>
     <header ref={heading} className="converter-design-heading">
-      <div><h1>AI for converter design</h1><p>Connect hardware choices to performance trade-offs.</p></div>
+      <div><h1>Converter design</h1><p>Compare efficiency and power density as component choices change.</p></div>
       <div className="converter-design-actions"><button ref={backButton} onClick={onClose} aria-label="Back to explorer" title="Back to explorer"><ArrowLeft size={16} /><span>Back to explorer</span></button><button onClick={onResetView} aria-label="Reset hardware view" title="Reset hardware view"><RotateCcw size={15} /><span>Reset view</span></button></div>
     </header>
 
@@ -176,16 +176,16 @@ export const ConverterDesignOverview = forwardRef(function ConverterDesignOvervi
     </div>
 
     <aside ref={workflow} className="converter-design-workflow" aria-label="AI-assisted converter design workflow">
-      <h2 className="design-workflow-caption">An AI-assisted design loop</h2>
+      <h2 className="design-workflow-caption">Design and optimization</h2>
       <div className="design-flow-nodes">
         <a ref={nn} className="design-flow-node design-neural-node design-nn-link nn-interactive-card" href={DESIGN_LAB_URL} onClick={onOpenNNLab} aria-label="Explore a power module modeling case">
-          <h3>NN surrogate</h3>
+          <h3>Neural network</h3>
           <NeuralNetwork portRefs={portRefs} />
           <p>Illustrative example</p>
           <span className="design-nn-cta nn-interactive-cta">Explore a power module modeling case <span aria-hidden="true">→</span></span>
         </a>
         <section ref={model} className="design-flow-node design-model-node" aria-label="Performance and multiphysics estimates">
-          <h3>Performance /<br />multi-physics estimates</h3>
+          <h3>Predicted<br />performance</h3>
           <div className="design-model-symbols" aria-hidden="true"><Waves size={22} /><Thermometer size={22} /><Box size={22} /></div>
           <p>Loss · temperature<br />Field response</p>
           <small>Surrogate + calculations</small>
@@ -193,7 +193,7 @@ export const ConverterDesignOverview = forwardRef(function ConverterDesignOvervi
         <section ref={optimizer} className="design-flow-node design-optimizer-node" aria-label="Multi-objective optimizer">
           <h3>Multi-objective optimizer</h3>
           <div className="design-optimizer-symbol" aria-hidden="true"><SlidersHorizontal size={35} /></div>
-          <p>Compare design candidates</p>
+          <p>Compare designs</p>
           <div className="design-optimizer-goals"><span>Efficiency ↑</span><span>Power density ↑</span></div>
           <small className="design-next-label">Next design ↺</small>
         </section>
@@ -203,7 +203,7 @@ export const ConverterDesignOverview = forwardRef(function ConverterDesignOvervi
 
     <footer ref={footer} className="converter-design-footer">
       <p>{DESIGN_NOTICE}</p>
-      <details onToggle={() => schedule.current()}><summary>About the diagram</summary><div><p>The neural network represents a possible surrogate model. Performance estimates can combine learned models with engineering calculations and multiphysics tools.</p></div></details>
+      <details onToggle={() => schedule.current()}><summary>About the diagram</summary><div><p>A surrogate is a fast estimate of a more expensive calculation. Engineers can use it to screen options before running a detailed simulation.</p></div></details>
     </footer>
 
     <svg ref={leaderSvg} className="converter-design-leaders" aria-hidden="true" preserveAspectRatio="none">

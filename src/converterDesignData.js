@@ -1,14 +1,14 @@
 // Authored coordinates for a conceptual diagram; no model or optimizer was run.
-export const DESIGN_NOTICE = 'Conceptual workflow · illustrative feasible candidates';
+export const DESIGN_NOTICE = 'Illustrative design trade-offs';
 export const DESIGN_INSIGHTS = ['switch-loss', 'thermal-design', 'emi-design', 'magnetic-design'];
 export const DESIGN_GROUPS = [
   { id: 'semiconductor', label: 'Semiconductors', partIds: Array.from({ length: 8 }, (_, i) => `Q${i + 1}`), anchorId: 'Q4', color: '#3479B7' },
   { id: 'magnetic', label: 'Magnetics', partIds: ['T1', 'L1'], anchorId: 'T1', color: '#BE7D24' },
-  { id: 'thermal', label: 'Thermal heatsink', partIds: ['HS1'], anchorId: 'HS1', color: '#C85D58' },
+  { id: 'thermal', label: 'Heatsink', partIds: ['HS1'], anchorId: 'HS1', color: '#C85D58' },
   { id: 'emi', label: 'EMI filter', partIds: ['EMI1', 'LCM1', 'CX1', 'CX2'], anchorId: 'LCM1', color: '#8264B0' },
 ];
 export const DESIGN_TARGETS = DESIGN_GROUPS.flatMap(group => group.partIds);
-export const DESIGN_DETAIL = 'Component design choices and operating conditions are encoded as model inputs. A neural-network surrogate can estimate performance or multiphysics fields; engineering calculations and constraints then support an optimizer that proposes another design. The displayed candidates and normalized coordinates are authored illustrations. No model, physics solver or optimizer was executed, and the shown nondominated set is not a proven global optimum.';
+export const DESIGN_DETAIL = 'A neural network can estimate losses or temperatures for each design. The optimizer compares these estimates against the design constraints and proposes new combinations. The points here are illustrative. They do not establish the best possible design.';
 export const PARETO_CANDIDATES = [
   { id: 'D1', efficiency: 0.15, density: 0.42, feasible: true },
   { id: 'D2', efficiency: 0.22, density: 0.71, feasible: true },

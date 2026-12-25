@@ -20,6 +20,6 @@ export function Controls({ explosion, onExplosion, rotate, onRotate, labels, onL
       </div>
       <button className="icon-button reset-button" onClick={onReset} title="Reset assembly (R)" aria-label="Reset assembly"><RotateCcw size={17} /></button>
     </div>
-    <div className="orbit-hint"><Mouse size={16} /><span>Drag to orbit <i>·</i> Scroll to zoom <i>·</i> Click to inspect</span></div>
+    <div className="orbit-hint"><Mouse size={16} /><span>Drag to rotate <i>·</i> Scroll to zoom <i>·</i> Click to inspect</span></div>
   </div>;
 }

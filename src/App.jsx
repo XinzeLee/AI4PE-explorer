@@ -21,16 +21,16 @@ const ControlNNLab = lazy(() => import('./ControlNNLab.jsx'));
 const RULLab = lazy(() => import('./RULLab.jsx'));
 const DesignNNLab = lazy(() => import('./DesignNNLab.jsx'));
 const LABS = {
-  'geometry-nn': { mode: 'design', component: DesignNNLab, link: '.design-nn-link', loading: 'Opening the geometry playground…' },
-  'modulation-nn': { mode: 'control', component: ControlNNLab, link: '.control-nn-link', loading: 'Opening the modulation playground…' },
-  'rul-nn': { mode: 'maintenance', component: RULLab, link: '.maintenance-nn-link', loading: 'Opening the remaining life playground…' },
+  'geometry-nn': { mode: 'design', component: DesignNNLab, link: '.design-nn-link', loading: 'Loading the inductance model…' },
+  'modulation-nn': { mode: 'control', component: ControlNNLab, link: '.control-nn-link', loading: 'Loading the modulation model…' },
+  'rul-nn': { mode: 'maintenance', component: RULLab, link: '.maintenance-nn-link', loading: 'Loading the lifetime model…' },
 };
 const STORY_LABS = { design: 'geometry-nn', control: 'modulation-nn', maintenance: 'rul-nn' };
 
 const EMPTY_TARGETS = [];
 const EMPTY_GROUPS = [];
 const STORY_MODES = {
-  design: { component: ConverterDesignOverview, groups: DESIGN_GROUPS, targets: DESIGN_TARGETS, footer: 'Conceptual design workflow · Illustrative candidates.' },
+  design: { component: ConverterDesignOverview, groups: DESIGN_GROUPS, targets: DESIGN_TARGETS, footer: 'Example design trade-offs.' },
   control: { component: ConverterControlOverview, groups: CONTROL_GROUPS, targets: CONTROL_TARGETS, footer: 'Illustrative control workflow.' },
   maintenance: { component: ConverterMaintenanceOverview, groups: MAINTENANCE_GROUPS, targets: MAINTENANCE_TARGETS, footer: 'Illustrative maintenance outputs.' },
 };
@@ -225,9 +225,9 @@ export default function App() {
       <a className="brand brand-astra" href="https://xinzelee.github.io/" aria-label="Visit Xinze Li's homepage"><span className="brand-copy"><strong><u>ASTRA</u> Lab</strong><small><span>Next-generation <u>A</u>I for <u>S</u>emiconductors and power elec<u>T</u>ronics</span><span>- <u>R</u>esearch and <u>A</u>dvancements</span></small></span></a>
       <nav aria-label="Main navigation">
         <button className={!storyOpen ? 'nav-active nav-explorer' : 'nav-explorer'} onClick={() => { setAbout(false); if (storyOpen) closeStory('overview'); else setTab('overview'); }}>Explorer</button>
-        <button aria-label="AI for converter design" className={`nav-ai nav-design ${designOpen ? 'nav-active' : ''}`} onClick={openDesign}><BrainCircuit size={15} /><span className="nav-full-label">AI for converter design</span><span className="nav-compact-label">Design</span></button>
-        <button aria-label="AI for converter control" className={`nav-ai nav-control ${controlOpen ? 'nav-active' : ''}`} onClick={openControl}><BrainCircuit size={15} /><span className="nav-full-label">AI for converter control</span><span className="nav-compact-label">Control</span></button>
-        <button aria-label="AI for converter maintenance" className={`nav-ai nav-maintenance ${maintenanceOpen ? 'nav-active' : ''}`} onClick={openMaintenance}><BrainCircuit size={15} /><span className="nav-full-label">AI for converter maintenance</span><span className="nav-compact-label">Maintenance</span></button>
+        <button aria-label="Converter design" className={`nav-ai nav-design ${designOpen ? 'nav-active' : ''}`} onClick={openDesign}><BrainCircuit size={15} /><span className="nav-full-label">Converter design</span><span className="nav-compact-label">Design</span></button>
+        <button aria-label="Converter control" className={`nav-ai nav-control ${controlOpen ? 'nav-active' : ''}`} onClick={openControl}><BrainCircuit size={15} /><span className="nav-full-label">Converter control</span><span className="nav-compact-label">Control</span></button>
+        <button aria-label="Condition monitoring" className={`nav-ai nav-maintenance ${maintenanceOpen ? 'nav-active' : ''}`} onClick={openMaintenance}><BrainCircuit size={15} /><span className="nav-full-label">Condition monitoring</span><span className="nav-compact-label">Maintenance</span></button>
         <button className="nav-about" onClick={() => setAbout(true)}>How it works</button>
         <ModelRepositoryLink />
       </nav>
@@ -239,17 +239,17 @@ export default function App() {
       <main className={`explorer ${tab === 'path' ? 'with-path' : ''} ${storyOpen ? 'design-mode' : ''} ${controlOpen ? 'control-mode' : ''} ${maintenanceOpen ? 'maintenance-mode' : ''}`}>
         <div className="canvas-heading">
           <div><button className="mobile-assembly" onClick={() => setDrawer(true)}><PanelLeft size={16} />Assembly</button>
-            <h1>Power, taken apart.</h1>
-            <p>Explore the hardware behind isolated power conversion.</p>
+            <h1>Dual-active-bridge converter</h1>
+            <p>Select a component or separate the assembly.</p>
           </div>
-          <div className="concept-rating"><strong>400 V ↔ 48 V</strong><span>Concept architecture</span></div>
+          <div className="concept-rating"><strong>400 V ↔ 48 V</strong><span>Illustrative ratings</span></div>
         </div>
         <div className="hardware-stage"><Viewer ref={viewer} selected={selected} explosion={explosion} hidden={hidden} extracted={extracted} isolated={isolated} rotate={rotate} labels={labels} onSelect={select} highlightedIds={highlightedIds} designGroups={activeStory?.groups || EMPTY_GROUPS} onProjectedAnchors={updateProjectedAnchors} assessmentActive={maintenanceOpen && maintenanceAssessment} suspended={labOpen} /></div>
         {storyOpen ? <StoryOverview ref={storyOverlay} onClose={() => closeStory()} onResetView={() => viewer.current?.preset('iso')} selectedPart={byId[selected]} onAssessmentChange={setMaintenanceAssessment} onOpenNNLab={openNNLab} active={!labOpen} /> : <div className="inspector-wrap"><Inspector key={selected} part={byId[selected]} hidden={hidden.has(selected)} extracted={extracted.has(selected)} isolated={isolated === selected}
             onHide={() => setHidden(current => toggleSet(current, selected))} onExtract={() => setExtracted(current => toggleSet(current, selected))}
             onIsolate={toggleIsolation} onFocus={() => viewer.current?.focus()} /></div>}
 
-        <div className="scene-status"><span className="status-dot" />{isolated ? (hidden.has(isolated) ? 'Isolated part hidden' : '1 part isolated') : `${components.length - hidden.size} of ${components.length} parts visible`}{extracted.size > 0 ? <span> · {extracted.size} pulled out</span> : null}</div>
+        <div className="scene-status"><span className="status-dot" />{isolated ? (hidden.has(isolated) ? 'Isolated part hidden' : '1 part isolated') : `${components.length - hidden.size} of ${components.length} parts visible`}{extracted.size > 0 ? <span> · {extracted.size} removed</span> : null}</div>
         <div className="axis" aria-hidden="true"><span className="axis-y">Y</span><span className="axis-z">Z</span><span className="axis-x">X</span><svg width="60" height="60"><path d="M20 40V7M20 40l29-11M20 40l25 14" fill="none" strokeWidth="2" stroke="#7d9990" /><circle cx="20" cy="40" r="3" fill="#117766" /></svg></div>
         <Controls explosion={explosion} onExplosion={setExplosion} rotate={rotate} onRotate={() => setRotate(!rotate)} labels={labels} onLabels={() => setLabels(!labels)} view={view} onView={changeView} onReset={reset} onFit={() => viewer.current?.preset(view)} />
         {tab === 'path' ? <PowerPath step={step} onStep={setStage} onClose={() => setTab('overview')} /> : null}
@@ -259,9 +259,9 @@ export default function App() {
     <footer className="app-footer">
       <div role="tablist" aria-label="Explorer mode">
         <button role="tab" aria-selected={tab === 'overview'} className={tab === 'overview' ? 'selected' : ''} onClick={() => { if (storyOpen) closeStory('overview'); else setTab('overview'); }}>Overview</button>
-        <button role="tab" aria-selected={tab === 'path'} className={tab === 'path' ? 'selected' : ''} onClick={() => { if (storyOpen) closeStory('path'); setAbout(false); setTab('path'); setStage(step); }}>Power path</button>
+        <button role="tab" aria-selected={tab === 'path'} className={tab === 'path' ? 'selected' : ''} onClick={() => { if (storyOpen) closeStory('path'); setAbout(false); setTab('path'); setStage(step); }}>Power flow</button>
       </div>
-      <p><CommunityCounter /><span>Created by Xinze Li</span><span className="footer-description"> · {activeStory ? activeStory.footer : 'Illustrative model · Not a fabrication design.'}</span></p>
+      <p><CommunityCounter /><span>Created by Xinze Li</span><span className="footer-description"> · {activeStory ? activeStory.footer : 'Educational model · Dimensions are illustrative.'}</span></p>
       <button className="footer-info icon-button" onClick={() => setAbout(true)} aria-label="About this model"><Info size={17} /></button>
     </footer>
     {about ? <AboutDialog onClose={closeAbout} onTour={startTour} /> : null}
