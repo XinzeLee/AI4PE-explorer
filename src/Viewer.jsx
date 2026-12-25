@@ -14,7 +14,6 @@ export const Viewer = forwardRef(function Viewer(
     onSelect,
     highlightedIds,
     highlightColor,
-    storyPreview = null,
     designGroups = null,
     onProjectedAnchors,
     assessmentActive = false,
@@ -84,7 +83,6 @@ export const Viewer = forwardRef(function Viewer(
       rotate,
       highlightedIds,
       highlightColor,
-      storyPreview,
       designGroups,
       assessmentActive,
     });
@@ -97,7 +95,6 @@ export const Viewer = forwardRef(function Viewer(
     rotate,
     highlightedIds,
     highlightColor,
-    storyPreview,
     designGroups,
     assessmentActive,
     status,

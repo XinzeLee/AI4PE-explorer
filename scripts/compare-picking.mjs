@@ -26,12 +26,17 @@ try {
         document.querySelector('[data-ready=ready]'));
       const result = await page.evaluate((run) => {
         const scene = window.model;
-        if (scene.storyPreview || scene.previewTween || scene.parts.size !== 31)
+        if (scene.explosion || scene.designActive || scene.parts.size !== 31)
           throw Error('Expected the assembled view');
-        // Invoke the production fallback on a shallow wrapper. Geometry, transforms,
-        // camera and renderer are unchanged. The live viewer stays in normal mode.
+        // Run the reference raycast on the same geometry and camera. Both
+        // implementations use the viewer's pointer-to-ray conversion.
         const direct = Object.create(scene);
-        direct.storyPreview = true;
+        direct.pickPart = () => {
+          const visible = [...scene.parts.values()].filter(p => p.group.visible).map(p => p.group);
+          let hit = scene.ray.intersectObjects(visible, true)[0]?.object;
+          while (hit && !hit.userData.componentId) hit = hit.parent;
+          return hit?.userData.componentId;
+        };
         const box = scene.host.getBoundingClientRect();
         const grid = Array.from({ length: 240 }, (_, i) => ({
           clientX: box.x + box.width * (0.08 + 0.034 * (i % 24)),

@@ -6,13 +6,9 @@
 
 Inspect the [transformer and inductors](cycles-magnetics.png), [gate drivers and switches](cycles-driver.png) or [back of the assembly](cycles-reverse.png). These are offline Blender Cycles renders. The interactive viewer draws the same assembly in Three.js with its own lighting and shadow calculations. Expect differences in reflections, shadows and color.
 
-## What changed in the viewer
+## Interactive viewer
 
-[Open the draggable before-and-after comparison](compare.html) locally to see the same view with either set of materials.
-
-| Original at 1500 × 900 | Updated at 1500 × 900 |
-| --- | --- |
-| [![Original viewer](before.png)](before.png) | [![Updated viewer](after.png)](after.png) |
+[![Interactive converter with the transformer selected](viewer.png)](https://xinzelee.github.io/AI4PE-explorer/)
 
 [Exploded assembly](exploded.png) · [C5 and C6 hidden](hidden.png) · [Phone layout](mobile.png)
 

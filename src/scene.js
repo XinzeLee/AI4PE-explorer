@@ -2,22 +2,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { floorShadow, studio, updateContacts } from './surfaces.js';
 import { componentPicker } from './picking.js';
-import { applyStoryVisual, BASE_STORY_VISUAL, buildAssembly, disposeAssembly, sanitizeStoryVisual } from './geometry.js';
+import { buildAssembly, disposeAssembly } from './geometry.js';
 import { createRogowskiSensor, disposeRogowskiSensor } from './rogowskiSensor.js';
 
-const STORY_GROUPS = {
-  semiconductor: Array.from({ length: 8 }, (_, i) => `Q${i + 1}`),
-  busbar: ['BB1', 'BB2'],
-  thermal: ['HS1'],
-  emi: ['EMI1', 'LCM1', 'CX1', 'CX2'],
-};
-const STORY_LINKS = {
-  semiconductor: ['busbar', 'thermal'],
-  busbar: ['semiconductor', 'emi'],
-  thermal: ['semiconductor'],
-  emi: ['busbar', 'semiconductor'],
-};
-const STORY_COLORS = { semiconductor:'#537c9e', busbar:'#bd763b', thermal:'#b46b44', emi:'#8b7e3e' };
 const ease = value => 1 - Math.pow(1 - THREE.MathUtils.clamp(value, 0, 1), 3);
 const now = () => performance.now();
 const validVector = value => Array.isArray(value) && value.length === 3 && value.every(Number.isFinite);
@@ -34,7 +21,6 @@ export class ConverterScene {
     this.host=host; this.onSelect=onSelect; this.hidden=new Set(); this.extracted=new Set();
     this.explosion=0; this.selected='T1'; this.isolated=null; this.running=true; this.suspended=false;
     this.aiHighlights=new Map(); this.highlightedIds=[]; this.highlightColor='#397ca4';
-    this.storyKey=''; this.storyPreview=null; this.storyVisual={...BASE_STORY_VISUAL}; this.storyLinks=[];
     this.designGroups=[]; this.designActive=false; this.anchorRay=new THREE.Raycaster(); this.anchorProjectionDirty=true;
     this.assessmentActive=false; this.assessmentOutline=null;
     this.motionQuery=window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -67,8 +53,6 @@ export class ConverterScene {
     this.pickPart=componentPicker(this.parts);
     this.selection=new THREE.Box3Helper(new THREE.Box3(),new THREE.Color('#138676'));
     this.selection.material.transparent=true; this.selection.material.opacity=.48; this.scene.add(this.selection);
-    // Preview annotations belong to the scene, never to the canonical assembly.
-    this.storyAnnotations=new THREE.Group(); this.storyAnnotations.name='Transient design coupling annotations'; this.scene.add(this.storyAnnotations);
     this.controls=new OrbitControls(this.camera,this.renderer.domElement); this.controls.target.set(.75,.65,0);
     this.controls.enableDamping=!this.motionQuery.matches; this.controls.dampingFactor=.075;
     this.controls.minDistance=7; this.controls.maxDistance=42; this.controls.maxPolarAngle=Math.PI*.49;
@@ -99,13 +83,7 @@ export class ConverterScene {
     if(!rect.width||!rect.height)return;
     this.pointer.set((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1);
     this.ray.setFromCamera(this.pointer,this.camera);
-    // Preview scaling can deform a component inside its root. Use exact live
-    // triangles until that transition is back at its canonical dimensions.
-    if(!this.storyPreview&&!this.previewTween)return this.pickPart(this.ray.ray);
-    const visible=[...this.parts.values()].filter(part=>part.group.visible).map(part=>part.group);
-    let object=this.ray.intersectObjects(visible,true)[0]?.object;
-    while(object&&!object.userData.componentId)object=object.parent;
-    return object?.userData.componentId;
+    return this.pickPart(this.ray.ray);
   }
 
   resize() {
@@ -138,7 +116,6 @@ export class ConverterScene {
     } else {
       const elapsed=now()-(this.suspendedAt??now());
       for(const part of this.parts.values())if(part.positionTween)part.positionTween.start+=elapsed;
-      if(this.previewTween)this.previewTween.start+=elapsed;
       // Keep inspection framing when the hidden workspace becomes measurable.
       this.restoreView(this.suspendedView);
       this.resize();
@@ -150,7 +127,6 @@ export class ConverterScene {
   update(state) {
     this.anchorProjectionDirty=true;
     const previousExplosion=this.explosion;
-    const previousStory=this.storyPreview;
     const previousDesign=this.designActive;
     Object.assign(this,state);
     this.designGroups=Array.isArray(this.designGroups)?this.designGroups:[];
@@ -162,18 +138,8 @@ export class ConverterScene {
     // returns to exactly the coordinates emitted before the intervening frame.
     if(groupsChanged)this.projectedSignature=undefined;
     this.host.dataset.designGroups=this.designGroups.map(group=>group.id).join(' ');
-    this.controls.maxDistance=this.storyPreview||this.designActive?110:42;
-    const nextVisual=sanitizeStoryVisual(this.storyPreview?.visual);
-    const storyKey=this.storyPreview ? JSON.stringify([this.storyPreview.candidateId,this.storyPreview.groupId,this.storyPreview.transitionKey,nextVisual]) : '';
-    if(storyKey!==this.storyKey) {
-      this.storyKey=storyKey; this.storyPulseStart=now();
-      this.previewTween={from:{...this.storyVisual},to:nextVisual,start:now(),duration:this.motionQuery.matches?0:720};
-      if(this.storyPreview?.groupId!==previousStory?.groupId||!this.storyPreview!==!previousStory)this.rebuildStoryLinks();
-      if(this.storyPreview&&!previousStory) {this.restoredView=null;this.preset(this.view||'iso');}
-    }
+    this.controls.maxDistance=this.designActive?110:42;
     if(this.designActive&&(!previousDesign||groupsChanged)) {this.restoredView=null;this.preset('iso');}
-    this.host.dataset.storyCandidate=this.storyPreview?.candidateId||'';
-    this.host.dataset.storyGroup=STORY_GROUPS[this.storyPreview?.groupId]?this.storyPreview.groupId:'';
     for(const [id,part] of this.parts) {
       part.group.visible=!this.hidden.has(id)&&(!this.isolated||id===this.isolated);
       const target=part.home.clone().addScaledVector(part.offset,this.explosion);
@@ -184,9 +150,9 @@ export class ConverterScene {
       this.currentSensor.visible=this.designGroups.some(group=>group.attachmentRole==='output-current')&&!!this.parts.get('J2')?.group.visible;
       this.host.dataset.rogowskiSensor=this.currentSensor.visible?'visible':'hidden';
     }
-    const restoring=this.restoredView&&!this.storyPreview&&!this.designActive&&now()<this.restoredView.until;
+    const restoring=this.restoredView&&!this.designActive&&now()<this.restoredView.until;
     if((previousExplosion>.4)!==(this.explosion>.4)&&!restoring)this.preset(this.view||'iso');
-    this.controls.autoRotate=!!this.rotate&&!this.storyPreview&&!this.designActive&&!this.motionQuery.matches;
+    this.controls.autoRotate=!!this.rotate&&!this.designActive&&!this.motionQuery.matches;
     this.updateAIHighlights();
     this.updateAssessmentOutline();
     const key=[...this.hidden].join(',')+'|'+[...this.extracted].join(',')+'|'+this.isolated;
@@ -301,8 +267,8 @@ export class ConverterScene {
     this.view=name; this.restoredView=null;
     const mobile=this.host.clientWidth<700; const exploded=this.explosion>.4;
     const vector={iso:[10.8,9.4,13.9],top:[.01,19.5,.01],front:[0,4,20],side:[20,5,0]}[name]||[10.8,9.4,13.9];
-    // Design overviews and legacy previews frame the full assembly around x=0.
-    const centered=!!this.storyPreview||this.designActive;
+    // Design overviews frame the full assembly around x=0.
+    const centered=this.designActive;
     const aspectFactor=centered?Math.max(1,1.35/Math.max(.28,this.camera.aspect)):(mobile?1.32:1.08*Math.max(1,1.52/this.camera.aspect));
     let factor=aspectFactor*(exploded?1.55:1);
     const target=centered?new THREE.Vector3(0,0,0):new THREE.Vector3(mobile?0:(exploded?.6:1.65),exploded?1:.1,0);
@@ -339,7 +305,7 @@ export class ConverterScene {
       // Attach the cooling leader to exposed outer fins, not the heatsink's
       // center below the PCB. The near-side corner stays useful while orbiting.
       if(partId==='HS1') {
-        const fins=part.previewNodes.find(node=>node.userData.previewRole==='fins');
+        const fins=part.group.getObjectByName('Anchored heatsink fins');
         if(fins?.children.length)geometry=fins.children[this.camera.position.x>=part.group.position.x?fins.children.length-1:0];
       }
       const bounds=new THREE.Box3().setFromObject(geometry);
@@ -389,74 +355,17 @@ export class ConverterScene {
     return anchors;
   }
 
-  clearStoryLinks() {
-    const geometries=new Set(),materials=new Set();
-    this.storyAnnotations.traverse(object=>{if(object.geometry)geometries.add(object.geometry);if(object.material)materials.add(object.material);});
-    geometries.forEach(geometry=>geometry.dispose()); materials.forEach(material=>material.dispose());
-    this.storyAnnotations.clear(); this.storyLinks=[];
-  }
-
-  rebuildStoryLinks() {
-    this.clearStoryLinks();
-    const groupId=this.storyPreview?.groupId;
-    if(!STORY_GROUPS[groupId])return;
-    const color=STORY_COLORS[groupId];
-    for(const target of STORY_LINKS[groupId]) {
-      const geometry=new THREE.BufferGeometry().setFromPoints(Array.from({length:33},()=>new THREE.Vector3()));
-      const material=new THREE.LineDashedMaterial({color,transparent:true,opacity:.65,dashSize:.19,gapSize:.12,depthWrite:false});
-      const line=new THREE.Line(geometry,material); line.name=`Conceptual ${groupId} to ${target} coupling`; line.frustumCulled=false;
-      const arrow=new THREE.Mesh(new THREE.ConeGeometry(.085,.28,12),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.8,depthWrite:false}));
-      arrow.name='Coupling direction'; this.storyAnnotations.add(line,arrow); this.storyLinks.push({source:groupId,target,line,arrow});
-    }
-  }
-
-  groupAnchor(id) {
-    const bounds=new THREE.Box3();
-    for(const partId of STORY_GROUPS[id]||[]) {
-      const part=this.parts.get(partId); if(part?.group.visible)bounds.union(new THREE.Box3().setFromObject(part.group));
-    }
-    if(bounds.isEmpty())return null;
-    const center=bounds.getCenter(new THREE.Vector3()); center.y=bounds.max.y+.15; return center;
-  }
-
-  updateStoryLinks(time) {
-    const anchors=new Map();
-    const getAnchor=id=>{if(!anchors.has(id))anchors.set(id,this.groupAnchor(id));return anchors.get(id);};
-    const pulse=this.storyPreview&&!this.motionQuery.matches?Math.max(0,1-(time-this.storyPulseStart)/850):0;
-    for(const link of this.storyLinks) {
-      const start=getAnchor(link.source),end=getAnchor(link.target);
-      link.line.visible=link.arrow.visible=!!(start&&end);
-      if(!start||!end)continue;
-      const middle=start.clone().lerp(end,.5); middle.y+=.65+Math.min(1,start.distanceTo(end)*.12);
-      const curve=new THREE.QuadraticBezierCurve3(start,middle,end);
-      const position=link.line.geometry.attributes.position;
-      for(let i=0;i<position.count;i++) {const point=curve.getPoint(i/(position.count-1));position.setXYZ(i,point.x,point.y,point.z);}
-      position.needsUpdate=true; link.line.computeLineDistances();
-      link.line.material.opacity=.56+pulse*.25; link.line.material.dashSize=.19*this.storyVisual.edgeSpeed;
-      link.arrow.material.opacity=.75+pulse*.2;
-      link.arrow.position.copy(curve.getPoint(.86));
-      link.arrow.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),curve.getTangent(.86).normalize());
-    }
-  }
-
   animate=()=> {
     if(!this.running||this.suspended)return;
     this.frame=null; const time=now(); const reduced=this.motionQuery.matches;
     let geometryChanged=false;
     const cameraMoving=!!this.cameraTween;
     this.controls.enableDamping=!reduced;
-    this.controls.autoRotate=!!this.rotate&&!this.storyPreview&&!this.designActive&&!reduced;
+    this.controls.autoRotate=!!this.rotate&&!this.designActive&&!reduced;
     for(const part of this.parts.values()) if(part.positionTween) {
       geometryChanged=true;
       const tween=part.positionTween; const progress=reduced||!tween.duration?1:THREE.MathUtils.clamp((time-tween.start)/tween.duration,0,1);
       part.group.position.lerpVectors(tween.from,tween.to,ease(progress)); if(progress===1)part.positionTween=null;
-    }
-    if(this.previewTween) {
-      geometryChanged=true;
-      const tween=this.previewTween; const progress=reduced||!tween.duration?1:THREE.MathUtils.clamp((time-tween.start)/tween.duration,0,1);
-      for(const key of Object.keys(BASE_STORY_VISUAL))this.storyVisual[key]=THREE.MathUtils.lerp(tween.from[key],tween.to[key],ease(progress));
-      applyStoryVisual(this.parts,this.storyVisual);
-      this.host.dataset.storyTransition=progress===1?'settled':'running'; if(progress===1)this.previewTween=null;
     }
     if(this.cameraTween) {
       const tween=this.cameraTween; const progress=reduced?1:THREE.MathUtils.clamp((time-tween.start)/tween.duration,0,1);
@@ -470,7 +379,7 @@ export class ConverterScene {
     const sink=this.parts.get('HS1').group;
     this.floor.visible=sink.visible;
     this.floor.position.copy(sink.position);
-    this.floor.position.y+=.19-1.04*this.storyVisual.sinkFinDepth;
+    this.floor.position.y-=.85;
     const board=this.parts.get('PCB1');
     const separation=board.group.position.distanceTo(board.home);
     this.boardSurface??=this.root.getObjectByName('Clean solder mask and silkscreen').material;
@@ -486,13 +395,11 @@ export class ConverterScene {
       this.projectDesignAnchors(); this.anchorProjectionDirty=false;
     }
     const active=this.parts.get(this.selected);
-    const pulse=this.storyPreview&&!reduced?Math.max(0,1-(time-this.storyPulseStart)/850):0;
     for(const [id,helper] of this.aiHighlights) {
       const part=this.parts.get(id); helper.visible=!!part?.group.visible;
-      helper.material.opacity=.72+pulse*.25;
-      if(helper.visible) {helper.box.setFromObject(part.group);helper.box.expandByScalar(.055+pulse*.025);}
+      helper.material.opacity=.72;
+      if(helper.visible) {helper.box.setFromObject(part.group);helper.box.expandByScalar(.055);}
     }
-    if(this.storyLinks.length)this.updateStoryLinks(time);
     this.selection.visible=!!active?.group.visible&&!this.isolated&&!this.aiHighlights.has(this.selected);
     if(this.selection.visible) {this.selection.box.setFromObject(active.group);this.selection.box.expandByScalar(.04);}
     if(this.label&&active) {
@@ -503,7 +410,7 @@ export class ConverterScene {
       this.label.style.display=active.group.visible&&point.z<1?'block':'none';
     }
     this.renderer.render(this.scene,this.camera);
-    if(this.cameraTween||this.previewTween||[...this.parts.values()].some(part=>part.positionTween)||pulse>0||this.controls.autoRotate||controlsChanged)this.invalidate();
+    if(this.cameraTween||[...this.parts.values()].some(part=>part.positionTween)||this.controls.autoRotate||controlsChanged)this.invalidate();
   };
 
   dispose() {
@@ -511,7 +418,7 @@ export class ConverterScene {
     this.renderer.domElement.removeEventListener('pointerdown',this.onDown); this.renderer.domElement.removeEventListener('pointerup',this.onUp);
     this.renderer.domElement.removeEventListener('pointermove',this.onMove); this.renderer.domElement.removeEventListener('webglcontextlost',this.onContextLost);
     for(const helper of this.aiHighlights.values()) {helper.geometry.dispose();helper.material.dispose();}
-    this.aiHighlights.clear(); this.clearStoryLinks(); disposeAssembly(this.root); this.scene.remove(this.currentSensor); disposeRogowskiSensor(this.currentSensor); this.floor.geometry.dispose(); this.floor.material.map.dispose();this.floor.material.dispose();this.keyLight.shadow.dispose();
+    this.aiHighlights.clear(); disposeAssembly(this.root); this.scene.remove(this.currentSensor); disposeRogowskiSensor(this.currentSensor); this.floor.geometry.dispose(); this.floor.material.map.dispose();this.floor.material.dispose();this.keyLight.shadow.dispose();
     this.disposeAssessmentOutline();
     this.selection.geometry.dispose(); this.selection.material.dispose(); this.environment.dispose(); this.pmrem.dispose(); this.renderer.dispose(); this.renderer.domElement.remove();
   }

@@ -19,9 +19,11 @@ Explore the basics of artificial intelligence for power electronics through an i
 
 <a href="https://xinzelee.github.io/AI4PE-explorer/"><img src="docs/images/play-3d-model.svg" width="320" alt="Play the interactive 3D model"></a>
 
-[![The 3D power converter explorer, showing the converter and its components](docs/rendering/after.png)](https://xinzelee.github.io/AI4PE-explorer/)
+[![Blender Cycles render of the dual-active-bridge converter with copper windings, DC-link capacitors and power switches](docs/rendering/cycles-assembly.png)](https://xinzelee.github.io/AI4PE-explorer/)
 
-Rotate and zoom the conceptual dual-active-bridge converter, select its components, and separate or reassemble the hardware. Explore its semiconductors, capacitors, magnetics, gate drivers, control board, heatsink, and EMI filter.
+The image above is a Blender Cycles render. [Open the interactive viewer](https://xinzelee.github.io/AI4PE-explorer/) to rotate the converter, inspect its 31 components or separate the assembly. Select the transformer to see how it connects the two bridges, or isolate a gate driver to inspect its components.
+
+[Interactive viewer screenshot](docs/rendering/viewer.png) · [Exploded assembly](docs/rendering/exploded.png) · [Magnetics close-up](docs/rendering/cycles-magnetics.png)
 
 See the [Blender renders, model files and performance tests](docs/rendering/README.md) for close-ups, design assumptions and instructions for reproducing the results.
 

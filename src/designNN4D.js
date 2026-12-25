@@ -1,6 +1,4 @@
 // Design NN v2: four physical geometry inputs, fixed offline PEEC targets.
-// The two-input v1 runtime/assets remain available in designNN.js.
-export { resolveDesignEndpoint, makeDesignWirePoints } from './designNN.js'
 
 export const DESIGN_INPUT_ORDER = Object.freeze(['spineWidth', 'gap', 'barHeight', 'dieOffset'])
 export const DEFAULT_DESIGN_INPUTS = Object.freeze({ spineWidth: 10, gap: 2, barHeight: 6, dieOffset: 0 })
@@ -126,4 +124,49 @@ export function makeDesignLandscape(bundle, { resolution = 41, inputs = DEFAULT_
     const values = { ...fixed, [axes[0]]: first, [axes[1]]: second }
     return { ...values, ...predictDesignNN(bundle, values), reference: findDesignReference(bundle, values) }
   }))
+}
+
+export function resolveDesignEndpoint(design, ref) {
+  const layers = new Map(design.layers.map(layer => [layer.id, layer]))
+  const regions = new Map(design.regions.map(region => [region.id, region]))
+  const terminal = design.terminals.find(item => item.id === ref)
+  if (terminal) {
+    if (!terminal.region) return [...terminal.position_mm]
+    const region = regions.get(terminal.region)
+    const layer = layers.get(region.layer)
+    const [x, y, width, height] = region.rect_mm
+    const point = [x + width * terminal.uv[0], y + height * terminal.uv[1], layer.z_mm + layer.thickness_mm / 2]
+    if (terminal.align_to) {
+      const anchor = resolveDesignEndpoint(design, terminal.align_to)
+      const axis = terminal.align_axis === 'x' ? 0 : 1
+      point[axis] = anchor[axis]
+    }
+    return point
+  }
+  const [componentID, pinID] = ref.split('.')
+  const component = design.components.find(item => item.id === componentID)
+  const pin = component?.pins.find(item => item.id === pinID)
+  if (!pin) throw new Error(`Unknown physical endpoint ${ref}.`)
+  const layer = layers.get(regions.get(component.parent).layer)
+  return [component.rect_mm[0] + pin.offset_mm[0], component.rect_mm[1] + pin.offset_mm[1], layer.z_mm + layer.thickness_mm + pin.offset_mm[2]]
+}
+
+export function makeDesignWirePoints(design, wire, wireIndex = 0) {
+  const source = resolveDesignEndpoint(design, wire.source)
+  const target = resolveDesignEndpoint(design, wire.target)
+  if (Array.isArray(wire.waypoints_mm)) return [source, ...wire.waypoints_mm.map(point => [...point]), target]
+  const count = wire.count ?? 1
+  if (!Number.isInteger(wireIndex) || wireIndex < 0 || wireIndex >= count) throw new Error('Invalid wire index.')
+  const segments = wire.segments
+  if (!Number.isInteger(segments) || segments < 2) throw new Error('Invalid wire segment count.')
+  const dx = target[0] - source[0], dy = target[1] - source[1]
+  const norm = Math.hypot(dx, dy)
+  const shift = (wireIndex - (count - 1) / 2) * wire.pitch_mm
+  const perpendicular = norm > 1e-12 ? [-dy / norm, dx / norm] : [1, 0]
+  return Array.from({ length: segments + 1 }, (_, i) => {
+    const t = i / segments
+    return [source[0] * (1 - t) + target[0] * t + perpendicular[0] * shift,
+      source[1] * (1 - t) + target[1] * t + perpendicular[1] * shift,
+      source[2] * (1 - t) + target[2] * t + 4 * t * (1 - t) * wire.loop_height_mm]
+  })
 }

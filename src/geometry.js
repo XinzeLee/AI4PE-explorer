@@ -84,20 +84,13 @@ function buildMain(g) {
     named(cyl(g,.036,.49,x,-.12,z,silver(),12),'Mounting screw shank');
   }
 }
-function previewNode(node, role) {
-  node.userData.previewRole = role;
-  node.userData.previewBasePosition = node.position.toArray();
-  node.userData.previewBaseScale = node.scale.toArray();
-  return node;
-}
 function buildSink(g) {
   const plate=new THREE.Shape();plate.moveTo(-5.825,-3.725);plate.lineTo(5.825,-3.725);plate.lineTo(5.825,3.725);plate.lineTo(-5.825,3.725);plate.closePath();
   for(const x of[-5.65,5.65])for(const z of[-3.35,3.35]){const bore=new THREE.Path();bore.absarc(x,-z,.065,0,Math.PI*2,true);plate.holes.push(bore);}
   const baseplate=named(new THREE.Mesh(new THREE.ExtrudeGeometry(plate,{depth:.24,bevelEnabled:false,curveSegments:10}),silver()),'Drilled aluminum baseplate');
   baseplate.rotation.x=-Math.PI/2;baseplate.position.y=.16;baseplate.castShadow=true;baseplate.receiveShadow=true;g.add(baseplate);
-  // The fin tops stay joined to the baseplate as their depth changes.
   const fins = new THREE.Group(); fins.name = 'Anchored heatsink fins'; fins.position.y = .2;
-  previewNode(fins, 'fins'); g.add(fins);
+  g.add(fins);
   for(let i=0;i<31;i++)box(fins,.105,1.04,7.28,-5.5+i*.367,-.52,0,silver(),.015);
   named(box(g,10,.24,.58,0,.28,3.96,silver(),.025),'Front thermal shelf');
   for(const [side,x] of [['HV',-2.525],['LV',2.525]]) {
@@ -115,7 +108,7 @@ function buildSink(g) {
   }
 }
 function buildBusbar(g, p) {
-  const conductor=new THREE.Group();conductor.name='HV busbar conductor';g.add(conductor);previewNode(conductor,'busbar');
+  const conductor=new THREE.Group();conductor.name='HV busbar conductor';g.add(conductor);
   box(conductor,.22,.06,2.7,0,0,.2,copper(),.012);
   // Small plated connection pads illustrate a close HV+/HV− pair, not wiring.
   for(const z of[-1,1.35])box(conductor,.29,.025,.28,0,.037,z,gold(),.018);
@@ -123,7 +116,7 @@ function buildBusbar(g, p) {
   const label=textureLabel(conductor,p.polarity,.62,.14,0,.052,.2,'#4c3822');label.rotation.z=Math.PI/2;
 }
 function buildMosfet(parent,p) {
-  const g=new THREE.Group();g.name='Insulated semiconductor mounting assembly';parent.add(g);previewNode(g,'device');
+  const g=new THREE.Group();g.name='Insulated semiconductor mounting assembly';parent.add(g);
   named(box(g,.68,.64,.22,0,.5,0,black(),.035),'Semiconductor package');
   for(const [name,w,h,d,z,r,m] of [
     ['Drain heat-spreader tab',.55,.77,.06,-.17,.08,silver()],
@@ -358,8 +351,6 @@ export function buildAssembly(packages) {
     const group = new THREE.Group(); group.name = `${p.id} — ${p.name}`;
     group.userData = {componentId:p.id,category:p.category,description:p.description};
     group.position.fromArray(p.position);
-    // Part roots retain their immutable homes. Candidate geometry affects only
-    // this inner visual group, so separation, picking and GLB roots stay stable.
     const visual = new THREE.Group(); visual.name = `${p.id} visual`;
     group.add(visual);
     switch(p.type) {
@@ -392,19 +383,8 @@ export function buildAssembly(packages) {
         break;
       case 'terminal': buildTerminal(visual,p); break;
     }
-    if(['EMI1','LCM1','CX1','CX2'].includes(p.id)) {
-      previewNode(visual,'filter');
-      // Hold the right-hand edge fixed; larger filter candidates grow toward
-      // the outside of the board, never toward the isolation region or busbars.
-      visual.userData.filterAnchorX = .6;
-      // Scale the whole filter cluster about its connector-side edge. Growing
-      // the board toward negative z keeps it clear of the HV input terminal;
-      // translating the inner parts keeps every candidate on that board.
-      visual.userData.filterAnchorZ = 1.4 - p.position[2];
-    }
-    const previewNodes = []; visual.traverse(node => {if(node.userData.previewRole)previewNodes.push(node);});
     root.add(group);
-    parts.set(p.id,{group,visual,previewNodes,data:p,home:new THREE.Vector3(...p.position),offset:new THREE.Vector3(...p.explode)});
+    parts.set(p.id,{group,visual,data:p,home:new THREE.Vector3(...p.position),offset:new THREE.Vector3(...p.explode)});
   }
   // Curved wire junctions can accumulate floating-point normal lengths.
   // Keep rendering and exported shading consistent before either consumes them.
@@ -413,46 +393,4 @@ export function buildAssembly(packages) {
   return {root,parts};
 }
 
-// Only inner transforms change. Materials are shared and are never mutated.
-export const BASE_STORY_VISUAL = Object.freeze({deviceScale:1,busbarWidth:1,busbarThickness:1,sinkFinDepth:1,filterScale:1,edgeSpeed:1});
-export function sanitizeStoryVisual(visual = {}) {
-  return Object.fromEntries(Object.entries(BASE_STORY_VISUAL).map(([key, fallback]) => [key, Number.isFinite(visual[key]) ? THREE.MathUtils.clamp(visual[key],.6,1.4) : fallback]));
-}
-export function applyStoryVisual(parts, visual = BASE_STORY_VISUAL) {
-  const values = sanitizeStoryVisual(visual);
-  for(const part of parts.values()) for(const node of part.previewNodes) {
-    node.position.fromArray(node.userData.previewBasePosition);
-    node.scale.fromArray(node.userData.previewBaseScale);
-    switch(node.userData.previewRole) {
-      case 'device': node.scale.x *= values.deviceScale; break;
-      case 'busbar': node.scale.x *= values.busbarWidth; node.scale.y *= values.busbarThickness; node.position.y += .03*(values.busbarThickness-1); break;
-      case 'fins': node.scale.y *= values.sinkFinDepth; break;
-      case 'filter':
-        node.scale.x *= values.filterScale; node.scale.z *= values.filterScale;
-        node.position.x += node.userData.filterAnchorX * (1 - values.filterScale);
-        node.position.z += node.userData.filterAnchorZ * (1 - values.filterScale);
-        break;
-    }
-  }
-}
-export function resetStoryVisual(root) {
-  root.traverse(node => {
-    if(node.userData.previewBasePosition)node.position.fromArray(node.userData.previewBasePosition);
-    if(node.userData.previewBaseScale)node.scale.fromArray(node.userData.previewBaseScale);
-  });
-}
-// The exporter and CPU tests use this same preparation path. Live preview
-// transforms, hidden/extracted state and scene annotations cannot enter it.
-export function cloneCanonicalAssembly(root, parts) {
-  const clone = root.clone(true);
-  resetStoryVisual(clone);
-  clone.traverse(node => {
-    if(node.userData.componentId) {
-      node.position.copy(parts.get(node.userData.componentId).home);
-      node.visible = true;
-    }
-    for(const key of ['previewRole','previewBasePosition','previewBaseScale','filterAnchorX','filterAnchorZ'])delete node.userData[key];
-  });
-  return clone;
-}
 export function disposeAssembly(root){const geometries=new Set(),materials=new Set(),textures=new Set();root.traverse(o=>{if(o.geometry)geometries.add(o.geometry);for(const m of(Array.isArray(o.material)?o.material:[o.material]))if(m){materials.add(m);for(const t of Object.values(m))if(t?.isTexture)textures.add(t);}});geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());mats.clear();}

@@ -284,7 +284,7 @@ function grain(root) {
 }
 
 // Merge only opaque siblings with matching shader inputs, never across
-// movable component or preview roots. Preserve the outer fins as AI anchors.
+// movable component roots. Preserve the outer fins as AI anchors.
 function batch(group) {
   const buckets = new Map();
   for (const child of group.children) {

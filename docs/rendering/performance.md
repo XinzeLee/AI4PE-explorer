@@ -4,17 +4,11 @@
 
 [Original data and rotation runs](measurements.json) · [Same-model comparison](picking.json) · [Blender renders and model files](README.md)
 
-## Visual comparison
+## Interactive rendering
 
-[Drag the divider to compare the renders](compare.html) in a local browser. Keep the HTML and PNG files together.
+[![Interactive dual-active-bridge converter](viewer.png)](https://xinzelee.github.io/AI4PE-explorer/)
 
-The two interactive views use the same camera angle and 1500 × 900 window. Open either image at full size to inspect the lettering, winding reflections, control card and shadow under the heatsink.
-
-| Before · 63a908b | After · updated viewer |
-| --- | --- |
-| [![Original converter](before.png)](before.png) | [![Updated converter](after.png)](after.png) |
-
-The new lighting separates ferrite from molded resin and gives the copper and aluminum different highlights. The printed capacitor references face the viewer. In the [C5 and C6 check](hidden.png), the rings and lead positions remain while both dark patches disappear. Contact shading also fades in the [exploded view](exploded.png). The [Blender Cycles reference](cycles-assembly.png) uses offline ray tracing. All performance figures below describe the web viewer.
+The lighting separates ferrite from molded resin and gives the copper and aluminum different highlights. The printed capacitor references face the viewer. In the [C5 and C6 check](hidden.png), the rings and lead positions remain while both dark patches disappear. Contact shading also fades in the [exploded view](exploded.png). The [Blender Cycles reference](cycles-assembly.png) uses offline ray tracing. All performance figures below describe the web viewer.
 
 ## Measured results
 
@@ -38,9 +32,9 @@ The baseline was commit `63a908bf84ad70a64cf41036d0227984bb7e6f12`. Both builds 
 
 The original viewer projected a ray from the camera through each pointer position. It searched the visible component hierarchies, collected intersections and used the nearest hit. The [new picker](../../src/picking.js) first rejects components whose bounding boxes the ray misses. A **bounding volume hierarchy (BVH)** groups nearby triangles into nested boxes. The search skips whole groups and stops checking surfaces beyond the closest hit. Repeated parts share an index. Moving a part updates its bounds without rebuilding its triangle index.
 
-Dividing the batch medians by 240 gives about **1.16 ms per lookup before and 0.0069 ms after**. These are averages derived from batches. The timer did not measure individual microsecond events. A click also triggers input handling, state changes and drawing. Those steps are outside the lookup measurement. Scaled previews still use direct intersection tests while their geometry changes.
+Dividing the batch medians by 240 gives about **1.16 ms per lookup before and 0.0069 ms after**. These are averages derived from batches. The timer did not measure individual microsecond events. A click also triggers input handling, state changes and drawing. Those steps are outside the lookup measurement.
 
-**Check with identical geometry.** I ran both production lookup paths against the same updated assembly in six fresh browser sessions. The direct path used the viewer's fallback on a wrapper that left the actual camera, scene, materials and geometry untouched. After one warm-up per path, I alternated the order across 30 pairs of 240-point batches.
+**Check with identical geometry.** I ran both production lookup paths against the same updated assembly in six fresh browser sessions. The direct path used the viewer's original raycast on a wrapper that left the camera, scene, materials and geometry untouched. The reproduction script now carries that reference raycast so it can run independently of the live viewer’s indexed search. After one warm-up per path, I alternated the order across 30 pairs of 240-point batches.
 
 | Same scene and camera | Direct intersection | BVH lookup | Ratio of medians |
 | --- | ---: | ---: | ---: |
